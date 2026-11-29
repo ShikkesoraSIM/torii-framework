@@ -229,6 +229,16 @@ namespace osu.Framework.Graphics.Visualisation
             }
         }
 
+        public void SelectTarget(Drawable drawable, bool expandAll = true)
+        {
+            Target = drawable;
+            Searching = drawable == null;
+            overlay.Target = null;
+
+            if (expandAll)
+                targetVisualiser?.ExpandAll();
+        }
+
         private Drawable cursorTarget;
 
         protected override void Update()

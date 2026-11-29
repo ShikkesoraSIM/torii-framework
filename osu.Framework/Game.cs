@@ -313,6 +313,54 @@ namespace osu.Framework
 
         private float currentOverlayDepth;
 
+        /// <summary>
+        /// Toggles the built-in <see cref="DrawVisualiser"/> overlay (<c>Ctrl+F1</c>).
+        /// </summary>
+        public void ToggleDrawVisualiser(Drawable initialTarget = null)
+        {
+            if (drawVisualiser == null)
+            {
+                ShowDrawVisualiser(initialTarget);
+            }
+            else
+            {
+                toggleOverlay(drawVisualiser);
+
+                if (drawVisualiser.State.Value == Visibility.Visible && initialTarget != null)
+                    drawVisualiser.SelectTarget(initialTarget);
+            }
+        }
+
+        /// <summary>
+        /// Ensures the built-in <see cref="DrawVisualiser"/> overlay (<c>Ctrl+F1</c>) is visible,
+        /// optionally pre-selecting and expanding <paramref name="initialTarget"/>.
+        /// </summary>
+        public void ShowDrawVisualiser(Drawable initialTarget = null, bool expandAll = true)
+        {
+            if (drawVisualiser == null)
+            {
+                LoadComponentAsync(drawVisualiser = new DrawVisualiser
+                {
+                    State = { Value = Visibility.Visible },
+                    Depth = getNextFrontMostOverlayDepth(),
+                    ToolPosition = getCascadeLocation(0),
+                }, dv =>
+                {
+                    overlayContent.Add(dv);
+                    if (initialTarget != null)
+                        dv.SelectTarget(initialTarget, expandAll);
+                });
+            }
+            else
+            {
+                drawVisualiser.Depth = getNextFrontMostOverlayDepth();
+                drawVisualiser.Show();
+
+                if (initialTarget != null)
+                    drawVisualiser.SelectTarget(initialTarget, expandAll);
+            }
+        }
+
         public bool OnPressed(KeyBindingPressEvent<FrameworkAction> e)
         {
             if (e.Repeat)
@@ -325,19 +373,7 @@ namespace osu.Framework
                     return true;
 
                 case FrameworkAction.ToggleDrawVisualiser:
-
-                    if (drawVisualiser == null)
-                    {
-                        LoadComponentAsync(drawVisualiser = new DrawVisualiser
-                        {
-                            State = { Value = Visibility.Visible },
-                            Depth = getNextFrontMostOverlayDepth(),
-                            ToolPosition = getCascadeLocation(0),
-                        }, overlayContent.Add);
-                    }
-                    else
-                        toggleOverlay(drawVisualiser);
-
+                    ToggleDrawVisualiser();
                     return true;
 
                 case FrameworkAction.ToggleGlobalStatistics:
@@ -415,10 +451,10 @@ namespace osu.Framework
             }
 
             return false;
-
-            static Vector2 getCascadeLocation(int index)
-                => new Vector2(100 + index * (TitleBar.HEIGHT + 10));
         }
+
+        private static Vector2 getCascadeLocation(int index)
+            => new Vector2(100 + index * (TitleBar.HEIGHT + 10));
 
         protected void CycleFrameStatistics()
         {

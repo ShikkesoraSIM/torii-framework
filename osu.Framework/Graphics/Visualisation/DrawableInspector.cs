@@ -24,6 +24,7 @@ namespace osu.Framework.Graphics.Visualisation
         private readonly Container tabContentContainer;
         private readonly PropertyDisplay propertyDisplay;
         private readonly TransformDisplay transformDisplay;
+        private readonly DomDisplay domDisplay;
 
         public DrawableInspector()
         {
@@ -60,7 +61,8 @@ namespace osu.Framework.Graphics.Visualisation
                             Children = new Drawable[]
                             {
                                 propertyDisplay = new PropertyDisplay(),
-                                transformDisplay = new TransformDisplay()
+                                transformDisplay = new TransformDisplay(),
+                                domDisplay = new DomDisplay(),
                             }
                         }
                     }
@@ -87,6 +89,10 @@ namespace osu.Framework.Graphics.Visualisation
                 case Tab.Transforms:
                     transformDisplay.Show();
                     break;
+
+                case Tab.Dom:
+                    domDisplay.Show();
+                    break;
             }
         }
 
@@ -94,7 +100,9 @@ namespace osu.Framework.Graphics.Visualisation
         {
             this.ResizeWidthTo(width, 500, Easing.OutQuint);
 
-            inspectorTabControl.Current.Value = Tab.Properties;
+            inspectorTabControl.Current.Value = InspectedDrawable.Value is IHasDeclarativeDomInfo || InspectedDrawable.Value?.Parent is IHasDeclarativeDomInfo
+                ? Tab.Dom
+                : Tab.Properties;
             content.Show();
         }
 
@@ -108,7 +116,8 @@ namespace osu.Framework.Graphics.Visualisation
         private enum Tab
         {
             Properties,
-            Transforms
+            Transforms,
+            Dom
         }
     }
 }

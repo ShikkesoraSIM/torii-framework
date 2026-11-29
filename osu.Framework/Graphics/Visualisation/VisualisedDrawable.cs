@@ -45,10 +45,16 @@ namespace osu.Framework.Graphics.Visualisation
             }
         }
 
-        public IEnumerable<LocalisableString> FilterTerms => new LocalisableString[]
+        public IEnumerable<LocalisableString> FilterTerms
         {
-            Target.ToString()
-        };
+            get
+            {
+                if (Target is IHasDeclarativeDomInfo { DomDisplayLabel: { Length: > 0 } domLabel })
+                    return new LocalisableString[] { domLabel, Target.ToString() };
+
+                return new LocalisableString[] { Target.ToString() };
+            }
+        }
 
         public bool FilteringActive { get; set; }
 
@@ -468,7 +474,9 @@ namespace osu.Framework.Graphics.Visualisation
 
             int childCount = (Target as CompositeDrawable)?.InternalChildren.Count ?? 0;
 
-            text.Text = Target.ToString();
+            text.Text = Target is IHasDeclarativeDomInfo { DomDisplayLabel: { Length: > 0 } domLabel }
+                ? domLabel
+                : Target.ToString();
             text2.Text = $" ({Target.DrawPosition.X:#,0},{Target.DrawPosition.Y:#,0}) {Target.DrawSize.X:#,0}x{Target.DrawSize.Y:#,0}"
                          + (!isExpanded && childCount > 0 ? $@" ({childCount} children)" : string.Empty);
 

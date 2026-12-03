@@ -532,7 +532,7 @@ namespace osu.Framework.Platform
                 // Without this, the wait handle, internally used in the Veldrid-side implementation of `WaitUntilNextFrameReady()`,
                 // will potentially be in a bad state and take the timeout value (1 second) to recover.
                 // Furthermore, don't wait when in VRR mode as we want to be the ones in control of pacing the monitor's refresh cycle.
-                if (didRenderFrame && !isVrr)
+                if (didRenderFrame && !isVrr && RequiresWindowSwap)
                     Renderer.WaitUntilNextFrameReady();
 
                 didRenderFrame = false;
@@ -542,6 +542,7 @@ namespace osu.Framework.Platform
             if (buffer == null)
                 return;
 
+            OnDrawFrameAcquired();
             Debug.Assert(buffer.Object != null);
 
             try
@@ -581,13 +582,31 @@ namespace osu.Framework.Platform
                 using (drawMonitor.BeginCollecting(PerformanceCollectionType.SwapBuffer))
                     Swap();
 
-                Window.OnDraw();
-                didRenderFrame = true;
+                if (RequiresWindowSwap)
+                {
+                    Window.OnDraw();
+                    didRenderFrame = true;
+                }
             }
             finally
             {
                 buffer.Dispose();
             }
+        }
+
+        /// <summary>
+        /// Whether <see cref="DrawFrame"/> should pace against and swap the window's presentation swapchain.
+        /// Offscreen hosts that capture from an internal framebuffer can override to false.
+        /// </summary>
+        protected virtual bool RequiresWindowSwap => true;
+
+        protected bool HasRoot => Root != null;
+
+        /// <summary>
+        /// Invoked on the draw thread immediately after the next draw-node tree buffer has been acquired for reading.
+        /// </summary>
+        protected virtual void OnDrawFrameAcquired()
+        {
         }
 
         /// <summary>

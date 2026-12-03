@@ -71,12 +71,21 @@ namespace osu.Framework.Timing
 
         public double CurrentTime { get; private set; }
 
-        private readonly FramedClock realtimeClock = new FramedClock(new StopwatchClock(true));
+        /// <summary>
+        /// Optional factory supplying the clock used to drive interpolation instead of the system wall clock.
+        /// Used by deterministic offline renderers to eliminate drift/stutter against fixed-step audio/video.
+        /// </summary>
+        public static Func<IClock>? GlobalInterpolationClockFactory { get; set; }
+
+        private readonly FramedClock realtimeClock;
 
         private double currentTime;
 
         public InterpolatingFramedClock(IFrameBasedClock? source = null)
         {
+            IClock? customClock = GlobalInterpolationClockFactory?.Invoke();
+            realtimeClock = new FramedClock(customClock ?? new StopwatchClock(true), processSource: customClock == null);
+
             ChangeSource(source);
             Debug.Assert(Source != null);
             Debug.Assert(framedSourceClock != null);

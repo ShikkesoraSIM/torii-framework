@@ -152,6 +152,36 @@ namespace osu.Framework.Audio
         /// </summary>
         internal readonly IBindable<int?> GlobalMixerHandle = new Bindable<int?>();
 
+        /// <summary>
+        /// Optional callback invoked when a sample channel starts playback while an offline renderer is active.
+        /// </summary>
+        public static Action<int, string, byte[]?, double, double, double, bool>? OfflineSamplePlayHandler { get; set; }
+
+        /// <summary>
+        /// Optional callback invoked when a sample channel stops playback while an offline renderer is active.
+        /// </summary>
+        public static Action<int>? OfflineSampleStopHandler { get; set; }
+
+        /// <summary>
+        /// Optional callback invoked when an active offline sample channel's parameters change.
+        /// </summary>
+        public static Action<int, double, double, double, bool>? OfflineSampleUpdateHandler { get; set; }
+
+        /// <summary>
+        /// Optional callback queried to determine whether a one-shot offline sample channel is still ringing.
+        /// </summary>
+        public static Func<int, bool>? OfflineSampleIsPlayingHandler { get; set; }
+
+        /// <summary>
+        /// When true, newly decoded samples retain their raw encoded bytes for deterministic offline mixing.
+        /// </summary>
+        public static bool KeepSampleRawBytes { get; set; }
+
+        /// <summary>
+        /// When true, <see cref="AudioManager"/> forces the synthetic No-Sound device instead of opening speakers.
+        /// </summary>
+        public static bool SuppressHardwareOutput { get; set; }
+
         public override bool IsLoaded => base.IsLoaded && ToriiAudioEngine.CurrentDevice != ToriiAudioEngine.UNINITIALISED_DEVICE;
 
         // Mutated by multiple threads, must be thread safe.
@@ -319,6 +349,12 @@ namespace osu.Framework.Audio
         private void initCurrentDevice()
         {
             string deviceName = AudioDevice.Value;
+
+            if (SuppressHardwareOutput || string.Equals(deviceName, "No sound", StringComparison.OrdinalIgnoreCase))
+            {
+                trySetDevice(ToriiAudioEngine.NO_SOUND_DEVICE);
+                return;
+            }
 
             // try using the specified device
             int deviceIndex = audioDeviceNames.FindIndex(d => d == deviceName);

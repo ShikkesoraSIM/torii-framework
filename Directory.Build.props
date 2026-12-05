@@ -1,4 +1,4 @@
-<!-- Contains required properties for osu!framework projects. -->
+<!-- Contains required properties for Torii Framework projects. -->
 <Project>
   <PropertyGroup Label="C#">
     <LangVersion>14.0</LangVersion>
@@ -16,12 +16,6 @@
   </ItemGroup>
   <ItemGroup Label="Resources">
     <EmbeddedResource Include="Resources\**\*.*" Exclude="Resources\Fonts\**\LICENSE.txt" Link="Resources\%(RecursiveDir)%(Filename)%(Extension)" />
-  </ItemGroup>
-  <ItemGroup Label="Icon">
-    <None Include="$(MSBuildThisFileDirectory)assets\nupkg icon.png">
-      <Pack>True</Pack>
-      <PackagePath>icon.png</PackagePath>
-    </None>
   </ItemGroup>
   <ItemGroup Label="Code Analysis">
     <PackageReference Include="Microsoft.CodeAnalysis.BannedApiAnalyzers" Version="3.3.3" PrivateAssets="All" />
@@ -49,7 +43,6 @@
     <Product>Torii Framework</Product>
     <PackageReleaseNotes>Automated release.</PackageReleaseNotes>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
-    <PackageIcon>icon.png</PackageIcon>
     <PackageProjectUrl>https://github.com/ShikkesoraSIM/torii-framework</PackageProjectUrl>
     <RepositoryUrl>https://github.com/ShikkesoraSIM/torii-framework</RepositoryUrl>
   </PropertyGroup>

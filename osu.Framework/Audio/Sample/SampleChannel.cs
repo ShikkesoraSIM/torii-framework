@@ -40,6 +40,8 @@ namespace osu.Framework.Audio.Sample
 
         public bool Played { get; private set; }
 
+        internal void MarkPlayedOffline() => Played = true;
+
         public abstract bool Playing { get; }
 
         public virtual bool Looping { get; set; }

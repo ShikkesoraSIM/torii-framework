@@ -70,8 +70,12 @@ namespace osu.Framework.Timing
 
         /// <summary>
         /// This clock is used when we are decoupling from the source.
+        /// Uses <see cref="InterpolatingFramedClock.GlobalInterpolationClockFactory"/> when active
+        /// so deterministic offline renders advance pre-track lead-in and post-track tails at exact render speed.
         /// </summary>
-        private readonly IClock realtimeReferenceClock = DebugUtils.RealtimeClock ?? new StopwatchClock(true);
+        private readonly IClock realtimeReferenceClock = InterpolatingFramedClock.GlobalInterpolationClockFactory?.Invoke()
+                                                         ?? DebugUtils.RealtimeClock
+                                                         ?? new StopwatchClock(true);
 
         private IAdjustableClock adjustableSourceClock;
 

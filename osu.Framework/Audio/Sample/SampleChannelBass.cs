@@ -2,11 +2,13 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using System;
+using System.Runtime.CompilerServices;
 using System.Threading;
 using osu.Framework.Audio.Mixing;
 using osu.Framework.Audio.Mixing.Bass;
 using osu.Framework.Audio.Native;
 using osu.Framework.Audio.Track;
+using osu.Framework.Bindables;
 using osu.Framework.Extensions.ObjectExtensions;
 
 namespace osu.Framework.Audio.Sample
@@ -36,6 +38,14 @@ namespace osu.Framework.Audio.Sample
         {
             get
             {
+                if (offlineActive)
+                {
+                    if (Looping && userRequestedPlay)
+                        return true;
+
+                    return AudioManager.OfflineSampleIsPlayingHandler?.Invoke(RuntimeHelpers.GetHashCode(this)) ?? false;
+                }
+
                 if (Looping && userRequestedPlay && !stoppedByUser)
                     return true;
 
@@ -46,6 +56,8 @@ namespace osu.Framework.Audio.Sample
         private volatile bool playing;
         private volatile bool userRequestedPlay;
         private volatile bool enqueuedPlaybackStart;
+        private volatile bool offlineActive;
+        private bool offlineBoundToSample;
 
         public override bool Looping
         {
@@ -53,6 +65,17 @@ namespace osu.Framework.Audio.Sample
             set
             {
                 base.Looping = value;
+                if (offlineActive)
+                {
+                    if (value)
+                        attachOfflineLoopingBindings();
+                    else
+                        detachOfflineLoopingBindings();
+
+                    pushParamsOffline();
+                    return;
+                }
+
                 EnqueueAction(pushParamsToNative);
             }
         }
@@ -71,7 +94,7 @@ namespace osu.Framework.Audio.Sample
 
             // Eager lock-free native voice creation when sample & mixer handles are already live.
             // Falls back to AudioThread creation if either is still loading.
-            if (!tryCreateChannelLockFree())
+            if (AudioManager.OfflineSamplePlayHandler == null && !tryCreateChannelLockFree())
                 ensureChannel();
         }
 
@@ -95,6 +118,22 @@ namespace osu.Framework.Audio.Sample
         public override void Play()
         {
             ObjectDisposedException.ThrowIf(IsDisposed, this);
+
+            if (AudioManager.OfflineSamplePlayHandler is var offlinePlay && offlinePlay != null)
+            {
+                userRequestedPlay = true;
+                enqueuedPlaybackStart = false;
+                offlineActive = true;
+
+                MarkPlayedOffline();
+
+                if (Looping)
+                    attachOfflineLoopingBindings();
+
+                computeOfflineParams(out double vol, out double bal, out double freq);
+                offlinePlay(RuntimeHelpers.GetHashCode(this), Name, sample.RawBytes, vol, bal, freq, Looping);
+                return;
+            }
 
             bool isFirstPlay = !Played;
             // Only use the lock-free fast-path once the sample and its parent factory/store are bound
@@ -218,6 +257,21 @@ namespace osu.Framework.Audio.Sample
             stoppedByUser = true;
 
             base.Stop();
+
+            if (offlineActive)
+            {
+                offlineActive = false;
+                playing = false;
+                detachOfflineLoopingBindings();
+                AudioManager.OfflineSampleStopHandler?.Invoke(RuntimeHelpers.GetHashCode(this));
+                return;
+            }
+
+            if (AudioManager.OfflineSampleStopHandler != null)
+            {
+                playing = false;
+                return;
+            }
 
             EnqueueAction(() =>
             {
@@ -399,6 +453,8 @@ namespace osu.Framework.Audio.Sample
             if (IsDisposed)
                 return;
 
+            detachOfflineLoopingBindings();
+
             if (Interlocked.Exchange(ref disposedFlag, 1) == 0)
             {
                 var spin = new SpinWait();
@@ -418,6 +474,59 @@ namespace osu.Framework.Audio.Sample
             playing = false;
 
             base.Dispose(disposing);
+        }
+
+        private void computeOfflineParams(out double vol, out double bal, out double freq)
+        {
+            if (offlineBoundToSample)
+            {
+                vol = AggregateVolume.Value;
+                bal = AggregateBalance.Value;
+                freq = AggregateFrequency.Value;
+            }
+            else
+            {
+                vol = AggregateVolume.Value * sample.AggregateVolume.Value;
+                bal = Math.Clamp(AggregateBalance.Value + sample.AggregateBalance.Value, -1.0, 1.0);
+                freq = AggregateFrequency.Value * sample.AggregateFrequency.Value;
+            }
+        }
+
+        private void attachOfflineLoopingBindings()
+        {
+            if (offlineBoundToSample)
+                return;
+
+            BindAdjustments(sample);
+            offlineBoundToSample = true;
+
+            AggregateVolume.ValueChanged += onOfflineParamChanged;
+            AggregateBalance.ValueChanged += onOfflineParamChanged;
+            AggregateFrequency.ValueChanged += onOfflineParamChanged;
+        }
+
+        private void detachOfflineLoopingBindings()
+        {
+            if (!offlineBoundToSample)
+                return;
+
+            AggregateVolume.ValueChanged -= onOfflineParamChanged;
+            AggregateBalance.ValueChanged -= onOfflineParamChanged;
+            AggregateFrequency.ValueChanged -= onOfflineParamChanged;
+
+            UnbindAdjustments(sample);
+            offlineBoundToSample = false;
+        }
+
+        private void onOfflineParamChanged(ValueChangedEvent<double> _) => pushParamsOffline();
+
+        private void pushParamsOffline()
+        {
+            if (!offlineActive)
+                return;
+
+            computeOfflineParams(out double vol, out double bal, out double freq);
+            AudioManager.OfflineSampleUpdateHandler?.Invoke(RuntimeHelpers.GetHashCode(this), vol, bal, freq, Looping);
         }
     }
 }

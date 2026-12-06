@@ -39,6 +39,7 @@ namespace osu.Framework.Audio.Sample
 
         private NativeMemoryTracker.NativeMemoryLease? memoryLease;
         private byte[]? data;
+        internal byte[]? OfflineRawBytes { get; private set; }
 
         public SampleBassFactory(byte[] data, string name, BassAudioMixer mixer, SampleStore? store = null)
         {
@@ -47,6 +48,9 @@ namespace osu.Framework.Audio.Sample
             this.store = store;
 
             Name = name;
+
+            if (AudioManager.KeepSampleRawBytes || AudioManager.OfflineSamplePlayHandler != null)
+                OfflineRawBytes = data;
 
             // Torii: ta_sample_create is lock-free and thread-safe in torii_audio.
             // Decode immediately on the calling (background loader) thread once the engine device
@@ -98,6 +102,8 @@ namespace osu.Framework.Audio.Sample
                 raw = data;
                 data = null;
                 concurrency = PlaybackConcurrency.Value;
+                if (AudioManager.KeepSampleRawBytes || AudioManager.OfflineSamplePlayHandler != null)
+                    OfflineRawBytes = raw;
             }
 
             int createdId;
@@ -135,6 +141,9 @@ namespace osu.Framework.Audio.Sample
 
         private void onPlay(Sample sample)
         {
+            if (AudioManager.OfflineSamplePlayHandler != null)
+                return;
+
             AddItem(sample);
         }
 

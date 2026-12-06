@@ -9,6 +9,8 @@ namespace osu.Framework.Audio.Sample
     {
         public int SampleId => factory.SampleId;
 
+        internal byte[]? RawBytes => factory.OfflineRawBytes;
+
         public override bool IsLoaded => factory.IsLoaded;
 
         public override double Length => factory.Length;
@@ -32,7 +34,8 @@ namespace osu.Framework.Audio.Sample
         protected override SampleChannel CreateChannel()
         {
             var channel = new SampleChannelBass(this, mixer);
-            mixer.Add(channel);
+            if (AudioManager.OfflineSamplePlayHandler == null)
+                mixer.Add(channel);
             return channel;
         }
 

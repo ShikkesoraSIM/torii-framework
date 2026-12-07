@@ -30,6 +30,8 @@ namespace osu.Framework.Audio.Sample
 
         public int PlaybackConcurrency { get; set; } = Sample.DEFAULT_CONCURRENCY;
 
+        public bool TrimLeadingSilence { get; set; }
+
         internal SampleStore([NotNull] IResourceStore<byte[]> store, [NotNull] AudioMixer mixer, SampleStore parentStore = null)
         {
             this.store = new ResourceStore<byte[]>(store);
@@ -55,7 +57,13 @@ namespace osu.Framework.Audio.Sample
                     this.LogIfNonBackgroundThread(name);
 
                     byte[] data = store.Get(name);
-                    factory = factories[name] = data == null ? null : new SampleBassFactory(data, name, (BassAudioMixer)mixer, this) { PlaybackConcurrency = { Value = PlaybackConcurrency } };
+                    var created = data == null ? null : new SampleBassFactory(data, name, (BassAudioMixer)mixer, this, TrimLeadingSilence) { PlaybackConcurrency = { Value = PlaybackConcurrency } };
+                    if (created != null && created.LoadFailed)
+                    {
+                        created.Dispose();
+                        created = null;
+                    }
+                    factory = factories[name] = created;
 
                     if (factory != null)
                         AddItem(factory);

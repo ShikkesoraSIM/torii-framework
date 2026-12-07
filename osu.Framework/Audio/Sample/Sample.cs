@@ -37,8 +37,13 @@ namespace osu.Framework.Audio.Sample
             ObjectDisposedException.ThrowIf(IsDisposed, this);
 
             var channel = CreateChannel();
-            channel.OnPlay = onPlay;
+            AttachChannelOnPlay(channel);
             return channel;
+        }
+
+        internal void AttachChannelOnPlay(SampleChannel channel)
+        {
+            channel.OnPlay = onPlay;
         }
 
         private void onPlay(SampleChannel channel)

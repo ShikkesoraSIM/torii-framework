@@ -125,16 +125,17 @@ namespace osu.Framework.Tests.Audio
 
             var freshSample = bass.GetSample();
 
-            // First play happens before factory.AddItem(freshSample) has bound adjustments on AudioThread.
-            // Must NOT take the lock-free fast-path (which would blast volume=1.0).
+            // First play happens before factory.AddItem(freshSample) has bound adjustments on AudioThread,
+            // yet FastEffectiveVolume includes factory.AggregateVolume so even hit #1 takes the 0.00ms
+            // lock-free fast-path while strictly respecting 0% master volume (NEVER blasting 1.0)!
             var firstChannel = (SampleChannelBass)freshSample.Play();
-            Assert.That(firstChannel.UsedFastPath, Is.False);
-            Assert.That(firstChannel.LastPushedVolume, Is.EqualTo(-1f));
+            Assert.That(firstChannel.UsedFastPath, Is.True);
+            Assert.That(firstChannel.LastPushedVolume, Is.EqualTo(0f));
 
             bass.Update();
             Assert.That(firstChannel.LastPushedVolume, Is.EqualTo(0f));
 
-            // Second play on the same now-bound sample takes the lock-free fast-path with exact 0.0 volume.
+            // Second play on the same now-bound sample also takes the lock-free fast-path with exact 0.0 volume.
             var secondChannel = (SampleChannelBass)freshSample.Play();
             Assert.That(secondChannel.UsedFastPath, Is.True);
             Assert.That(secondChannel.LastPushedVolume, Is.EqualTo(0f));
@@ -145,10 +146,20 @@ namespace osu.Framework.Tests.Audio
             Assert.That(thirdChannel.UsedFastPath, Is.True);
             Assert.That(thirdChannel.LastPushedVolume, Is.EqualTo(0.25f).Within(0.001f));
 
+            // Direct creation on a custom gameplay mixer (like DrawableRuleset.gameplayMixer) also uses fast-path!
+            var customMixer = new osu.Framework.Audio.Mixing.Bass.BassAudioMixer(null, bass.Mixer, "gameplay-test");
+            bass.RunOnAudioThread(() => customMixer.UpdateDevice(0));
+            var gameplayChannel = (SampleChannelBass)((SampleBass)freshSample).GetChannelForMixer(customMixer);
+            gameplayChannel.Play();
+            Assert.That(gameplayChannel.UsedFastPath, Is.True);
+            Assert.That(gameplayChannel.LastPushedVolume, Is.EqualTo(0.25f).Within(0.001f));
+
+            gameplayChannel.Stop();
             firstChannel.Stop();
             secondChannel.Stop();
             thirdChannel.Stop();
             bass.Update();
+            customMixer.Dispose();
         }
     }
 }

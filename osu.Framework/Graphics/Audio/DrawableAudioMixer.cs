@@ -15,6 +15,8 @@ namespace osu.Framework.Graphics.Audio
     {
         private AudioMixer mixer;
 
+        internal AudioMixer UnderlyingMixer => mixer;
+
         [BackgroundDependencyLoader]
         private void load(AudioManager audio)
         {

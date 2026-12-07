@@ -2,6 +2,7 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using osu.Framework.Audio.Mixing;
+using osu.Framework.Audio.Mixing.Bass;
 using osu.Framework.Audio.Sample;
 using osu.Framework.Bindables;
 using osu.Framework.Lists;
@@ -41,10 +42,23 @@ namespace osu.Framework.Graphics.Audio
 
         public SampleChannel GetChannel()
         {
-            var channel = sample.GetChannel();
+            var targetBassMixer = (mixer as DrawableAudioMixer)?.UnderlyingMixer as BassAudioMixer ?? mixer as BassAudioMixer;
 
-            playingChannels.Add(channel);
-            mixer?.Add(channel);
+            SampleChannel channel;
+
+            if (sample is SampleBass sb && targetBassMixer != null && targetBassMixer.Handle != 0)
+            {
+                // Construct the voice directly on the gameplay/custom mixer so SampleChannelBass keeps
+                // customMixerPending=false and fires through the 0.00ms lock-free fast-path!
+                channel = sb.GetChannelForMixer(targetBassMixer);
+                playingChannels.Add(channel);
+            }
+            else
+            {
+                channel = sample.GetChannel();
+                playingChannels.Add(channel);
+                mixer?.Add(channel);
+            }
 
             return channel;
         }

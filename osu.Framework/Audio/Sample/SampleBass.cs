@@ -15,7 +15,19 @@ namespace osu.Framework.Audio.Sample
 
         internal volatile bool IsBoundToFactory;
 
-        internal bool CanUseFastPath => IsBoundToFactory && factory.HasRootAdjustments;
+        internal bool CanUseFastPath => factory.HasRootAdjustments;
+
+        internal double FastEffectiveVolume => IsBoundToFactory
+            ? AggregateVolume.Value
+            : AggregateVolume.Value * factory.AggregateVolume.Value;
+
+        internal double FastEffectiveBalance => IsBoundToFactory
+            ? AggregateBalance.Value
+            : AggregateBalance.Value + factory.AggregateBalance.Value;
+
+        internal double FastEffectiveFrequency => IsBoundToFactory
+            ? AggregateFrequency.Value
+            : AggregateFrequency.Value * factory.AggregateFrequency.Value;
 
         private readonly SampleBassFactory factory;
         private readonly BassAudioMixer mixer;
@@ -27,6 +39,16 @@ namespace osu.Framework.Audio.Sample
             this.mixer = mixer;
 
             PlaybackConcurrency.BindTo(factory.PlaybackConcurrency);
+        }
+
+        internal SampleChannel GetChannelForMixer(BassAudioMixer targetMixer)
+        {
+            System.ObjectDisposedException.ThrowIf(IsDisposed, this);
+
+            var channel = new SampleChannelBass(this, targetMixer);
+            targetMixer.Add(channel);
+            AttachChannelOnPlay(channel);
+            return channel;
         }
 
         protected override SampleChannel CreateChannel()

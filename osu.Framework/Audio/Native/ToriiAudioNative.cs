@@ -345,8 +345,15 @@ namespace osu.Framework.Audio.Native
 
         /* ---------------- Samples & Voices ---------------- */
 
+        public const uint TA_SAMPLE_FLAG_NONE = 0u;
+        public const uint TA_SAMPLE_FLAG_TRIM_LEADING_SILENCE = 1u << 0;
+        public const uint TA_SAMPLE_FLAG_RESAMPLE_TO_DEVICE = 1u << 1;
+
         [DllImport(lib_name, CallingConvention = CallingConvention.Cdecl)]
         public static extern int ta_sample_create(IntPtr engine, byte* data, nuint len, int maxConcurrency, out TaSampleInfo outInfo);
+
+        [DllImport(lib_name, CallingConvention = CallingConvention.Cdecl)]
+        public static extern int ta_sample_create_ex(IntPtr engine, byte* data, nuint len, int maxConcurrency, uint flags, out TaSampleInfo outInfo);
 
         [DllImport(lib_name, CallingConvention = CallingConvention.Cdecl)]
         public static extern void ta_sample_set_concurrency(IntPtr engine, int sampleHandle, int maxConcurrency);

@@ -11,6 +11,16 @@ namespace osu.Framework.Audio.Sample
         int PlaybackConcurrency { get; set; }
 
         /// <summary>
+        /// Whether decoded samples created from this store should strip leading digital silence
+        /// (e.g. untagged MP3 encoder priming or skin hitsound dead air) for instant-attack playback.
+        /// </summary>
+        bool TrimLeadingSilence
+        {
+            get => false;
+            set { }
+        }
+
+        /// <summary>
         /// Add a file extension to automatically append to any lookups on this store.
         /// </summary>
         void AddExtension(string extension);

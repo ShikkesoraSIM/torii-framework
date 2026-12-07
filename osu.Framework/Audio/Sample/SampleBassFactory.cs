@@ -30,25 +30,29 @@ namespace osu.Framework.Audio.Sample
 
         private readonly BassAudioMixer mixer;
         private readonly SampleStore? store;
+        private readonly bool trimLeadingSilence;
         private readonly object loadLock = new object();
         private bool disposed;
 
         internal volatile bool IsBoundToStore;
+
+        internal bool LoadFailed { get; private set; }
 
         internal bool HasRootAdjustments => IsBoundToStore && (store?.HasRootAdjustments ?? false);
 
         private NativeMemoryTracker.NativeMemoryLease? memoryLease;
         private byte[]? data;
 
-        public SampleBassFactory(byte[] data, string name, BassAudioMixer mixer, SampleStore? store = null)
+        public SampleBassFactory(byte[] data, string name, BassAudioMixer mixer, SampleStore? store = null, bool trimLeadingSilence = false)
         {
             this.data = data;
             this.mixer = mixer;
             this.store = store;
+            this.trimLeadingSilence = trimLeadingSilence;
 
             Name = name;
 
-            // Torii: ta_sample_create is lock-free and thread-safe in torii_audio.
+            // Torii: ta_sample_create_ex is lock-free and thread-safe in torii_audio.
             // Decode immediately on the calling (background loader) thread once the engine device
             // is initialised so loading dozens/hundreds of beatmap hitsounds or mania keysounds
             // never stalls AudioThread! If called before device init, UpdateDevice loads it.
@@ -102,16 +106,30 @@ namespace osu.Framework.Audio.Sample
 
             int createdId;
             TaSampleInfo info;
+            uint flags = ToriiAudioNative.TA_SAMPLE_FLAG_RESAMPLE_TO_DEVICE
+                         | (trimLeadingSilence ? ToriiAudioNative.TA_SAMPLE_FLAG_TRIM_LEADING_SILENCE : 0u);
 
             fixed (byte* ptr = raw)
-                createdId = ToriiAudioNative.ta_sample_create(ToriiAudioEngine.Handle, ptr, (nuint)raw.Length, concurrency, out info);
+            {
+                try
+                {
+                    createdId = ToriiAudioNative.ta_sample_create_ex(ToriiAudioEngine.Handle, ptr, (nuint)raw.Length, concurrency, flags, out info);
+                }
+                catch (System.EntryPointNotFoundException)
+                {
+                    createdId = ToriiAudioNative.ta_sample_create(ToriiAudioEngine.Handle, ptr, (nuint)raw.Length, concurrency, out info);
+                }
+            }
 
             if (createdId == 0)
             {
                 lock (loadLock)
                 {
                     if (!disposed && !IsDisposed && sampleId == 0)
+                    {
+                        LoadFailed = true;
                         data = raw;
+                    }
                 }
                 return;
             }

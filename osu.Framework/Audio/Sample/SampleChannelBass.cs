@@ -118,9 +118,9 @@ namespace osu.Framework.Audio.Sample
 
             if (allowFastPath)
             {
-                fastVol = (float)Math.Clamp(AggregateVolume.Value * sample.AggregateVolume.Value, 0.0, 1.0);
-                fastBal = (float)Math.Clamp(AggregateBalance.Value + sample.AggregateBalance.Value, -1.0, 1.0);
-                fastFreq = AggregateFrequency.Value * sample.AggregateFrequency.Value;
+                fastVol = (float)Math.Clamp(AggregateVolume.Value * sample.FastEffectiveVolume, 0.0, 1.0);
+                fastBal = (float)Math.Clamp(AggregateBalance.Value + sample.FastEffectiveBalance, -1.0, 1.0);
+                fastFreq = AggregateFrequency.Value * sample.FastEffectiveFrequency;
             }
 
             int mySeq = Interlocked.Increment(ref opSeq);

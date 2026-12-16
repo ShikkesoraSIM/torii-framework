@@ -1413,6 +1413,14 @@ namespace osu.Framework.Graphics.Rendering
 
         #endregion
 
+        public virtual bool TryGetD3D11DeviceInfo(out IntPtr d3d11Device, out uint vendorId, out string adapterDescription)
+        {
+            d3d11Device = IntPtr.Zero;
+            vendorId = 0;
+            adapterDescription = string.Empty;
+            return false;
+        }
+
         private class PassthroughShaderStore : IShaderStore
         {
             private readonly IResourceStore<byte[]> store;

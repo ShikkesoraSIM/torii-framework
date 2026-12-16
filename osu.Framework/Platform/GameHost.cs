@@ -469,7 +469,22 @@ namespace osu.Framework.Platform
 
         internal Container Root { get; private set; }
 
+        private volatile IDrawFramePacer drawFramePacer;
+
+        /// <summary>
+        /// Optional draw-thread pacing and lifecycle marker hook.
+        /// </summary>
+        public IDrawFramePacer DrawFramePacer
+        {
+            get => drawFramePacer;
+            set => drawFramePacer = value;
+        }
+
         private ulong frameCount;
+        private ulong pacedPresentFrameId;
+        private ulong activeSingleThreadPacedFrameId;
+        private IDrawFramePacer activeSingleThreadPacer;
+        private bool singleThreadSimPhaseOpen;
 
         protected virtual void UpdateFrame()
         {
@@ -495,6 +510,12 @@ namespace osu.Framework.Platform
 
             using (var buffer = drawRoots.GetForWrite())
                 buffer.Object = Root.GenerateDrawNodeSubtree(frameCount, buffer.Index, false);
+
+            if (singleThreadSimPhaseOpen)
+            {
+                activeSingleThreadPacer?.MarkPhase(activeSingleThreadPacedFrameId, FramePacingPhase.SimulationEnd);
+                singleThreadSimPhaseOpen = false;
+            }
         }
 
         private bool didRenderFrame;
@@ -510,6 +531,8 @@ namespace osu.Framework.Platform
                 return;
 
             bool isVrr = frameSyncMode.Value == FrameSync.VSyncVRR;
+            bool isSingleThread = effectiveExecutionMode == ExecutionMode.SingleThread;
+            IDrawFramePacer pacer = isSingleThread ? activeSingleThreadPacer ?? drawFramePacer : drawFramePacer;
 
             // Torii: use hybrid sleep+spin frame pacing on DrawThread only while active and not minimised in VRR mode,
             // eliminating OS timer jitter and VSync ceiling collisions without burning CPU in the background.
@@ -517,7 +540,12 @@ namespace osu.Framework.Platform
                 DrawThread.Clock.PreciseFramePacing = isVrr && IsActive.Value && Window.WindowState != WindowState.Minimised;
 
             if (Window.WindowState == WindowState.Minimised)
+            {
+                pacer?.SyncFrameState(false, false, isSingleThread);
                 return;
+            }
+
+            bool pacerActive = pacer?.SyncFrameState(true, IsActive.Value, isSingleThread) == true;
 
             // Do *not* allow tearing when VRR enabled, not even in fullscreen via mechanisms like FifoRelaxed, to ensure we can pace
             // the monitor's refresh cycle correctly.
@@ -535,14 +563,43 @@ namespace osu.Framework.Platform
                 if (didRenderFrame && !isVrr)
                     Renderer.WaitUntilNextFrameReady();
 
+                if (didRenderFrame && pacerActive)
+                    pacer.SleepBeforeLatch();
+
                 didRenderFrame = false;
                 buffer = drawRoots.GetForRead(IsActive.Value ? TripleBuffer<DrawNode>.DEFAULT_READ_TIMEOUT : 0);
             }
 
             if (buffer == null)
+            {
+                activeSingleThreadPacedFrameId = 0;
                 return;
+            }
 
             Debug.Assert(buffer.Object != null);
+
+            ulong markerFrameId = 0;
+
+            if (pacerActive)
+            {
+                if (isSingleThread && activeSingleThreadPacedFrameId != 0)
+                {
+                    markerFrameId = activeSingleThreadPacedFrameId;
+                    activeSingleThreadPacedFrameId = 0;
+                }
+                else
+                {
+                    markerFrameId = ++pacedPresentFrameId;
+                    pacer.MarkPhase(markerFrameId, FramePacingPhase.SimulationStart);
+                    pacer.MarkPhase(markerFrameId, FramePacingPhase.SimulationEnd);
+                }
+
+                pacer.MarkPhase(markerFrameId, FramePacingPhase.RenderSubmitStart);
+            }
+            else
+            {
+                activeSingleThreadPacedFrameId = 0;
+            }
 
             try
             {
@@ -578,8 +635,17 @@ namespace osu.Framework.Platform
 
                 Renderer.FinishFrame();
 
+                if (pacerActive)
+                {
+                    pacer.MarkPhase(markerFrameId, FramePacingPhase.RenderSubmitEnd);
+                    pacer.MarkPhase(markerFrameId, FramePacingPhase.PresentStart);
+                }
+
                 using (drawMonitor.BeginCollecting(PerformanceCollectionType.SwapBuffer))
                     Swap();
+
+                if (pacerActive)
+                    pacer.MarkPhase(markerFrameId, FramePacingPhase.PresentEnd);
 
                 Window.OnDraw();
                 didRenderFrame = true;
@@ -1161,7 +1227,55 @@ namespace osu.Framework.Platform
             if (suspended)
                 return;
 
+            bool singleThreadWindowActive = effectiveExecutionMode == ExecutionMode.SingleThread
+                                            && Window != null
+                                            && Window.WindowState != WindowState.Minimised
+                                            && ExecutionState == ExecutionState.Running
+                                            && Root != null;
+
+            IDrawFramePacer singlePacer = singleThreadWindowActive ? drawFramePacer : null;
+            bool singlePacerActive = singlePacer?.SyncFrameState(true, IsActive.Value, true) == true;
+
+            if (singlePacerActive)
+            {
+                activeSingleThreadPacer = singlePacer;
+                activeSingleThreadPacedFrameId = ++pacedPresentFrameId;
+                singleThreadSimPhaseOpen = true;
+                singlePacer.MarkPhase(activeSingleThreadPacedFrameId, FramePacingPhase.SimulationStart);
+            }
+            else
+            {
+                activeSingleThreadPacer = null;
+                activeSingleThreadPacedFrameId = 0;
+                singleThreadSimPhaseOpen = false;
+            }
+
             threadRunner.RunMainLoop();
+
+            if (singleThreadSimPhaseOpen)
+            {
+                activeSingleThreadPacer?.MarkPhase(activeSingleThreadPacedFrameId, FramePacingPhase.SimulationEnd);
+                singleThreadSimPhaseOpen = false;
+                activeSingleThreadPacedFrameId = 0;
+            }
+
+            activeSingleThreadPacer = null;
+
+            // In single-threaded mode, perform the swapchain wait + pacer sleep right after PresentEnd so the very next
+            // SDL pollSDLEvents() iteration samples the freshest input after waking up rather than sleeping post-update.
+            if (singlePacerActive && effectiveExecutionMode == ExecutionMode.SingleThread && didRenderFrame && Window != null && Window.WindowState != WindowState.Minimised)
+            {
+                bool isVrr = frameSyncMode.Value == FrameSync.VSyncVRR;
+
+                using (drawMonitor.BeginCollecting(PerformanceCollectionType.Sleep))
+                {
+                    if (!isVrr)
+                        Renderer.WaitUntilNextFrameReady();
+
+                    singlePacer.SleepBeforeLatch();
+                    didRenderFrame = false;
+                }
+            }
 
             inputPerformanceCollectionPeriod = inputMonitor.BeginCollecting(PerformanceCollectionType.WndProc);
         }

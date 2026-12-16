@@ -182,6 +182,9 @@ namespace osu.Framework.Graphics.Rendering.Deferred
         protected internal override void WaitUntilNextFrameReady()
             => VeldridDevice.WaitUntilNextFrameReady();
 
+        public override bool TryGetD3D11DeviceInfo(out IntPtr d3d11Device, out uint vendorId, out string adapterDescription)
+            => VeldridDevice.TryGetD3D11DeviceInfo(out d3d11Device, out vendorId, out adapterDescription);
+
         protected internal override void MakeCurrent()
             => VeldridDevice.MakeCurrent();
 

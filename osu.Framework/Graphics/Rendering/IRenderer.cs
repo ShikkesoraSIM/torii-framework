@@ -475,6 +475,17 @@ namespace osu.Framework.Graphics.Rendering
         {
         }
 
+        /// <summary>
+        /// Attempts to retrieve the native Direct3D 11 device pointer and active DXGI adapter metadata when backed by Direct3D 11.
+        /// </summary>
+        bool TryGetD3D11DeviceInfo(out IntPtr d3d11Device, out uint vendorId, out string adapterDescription)
+        {
+            d3d11Device = IntPtr.Zero;
+            vendorId = 0;
+            adapterDescription = string.Empty;
+            return false;
+        }
+
         #region TextureVisualiser Support
 
         /// <summary>

@@ -12,9 +12,12 @@ using osu.Framework.Platform;
 using SixLabors.ImageSharp;
 using SixLabors.ImageSharp.PixelFormats;
 using SixLabors.ImageSharp.Processing;
+using SharpGen.Runtime;
 using Veldrid;
 using Veldrid.OpenGL;
 using Veldrid.OpenGLBindings;
+using Vortice.DXGI;
+using GraphicsBackend = Veldrid.GraphicsBackend;
 
 namespace osu.Framework.Graphics.Veldrid
 {
@@ -252,6 +255,38 @@ namespace osu.Framework.Graphics.Veldrid
         /// </summary>
         public void WaitUntilNextFrameReady()
             => Device.WaitForNextFrameReady();
+
+        public bool TryGetD3D11DeviceInfo(out IntPtr d3d11Device, out uint vendorId, out string adapterDescription)
+        {
+            d3d11Device = IntPtr.Zero;
+            vendorId = 0;
+            adapterDescription = string.Empty;
+
+            if (graphicsSurface.Type != GraphicsSurfaceType.Direct3D11 || Device.BackendType != GraphicsBackend.Direct3D11)
+                return false;
+
+            try
+            {
+                BackendInfoD3D11 info = Device.GetD3D11Info();
+                if (info.Device == IntPtr.Zero || info.Adapter == IntPtr.Zero)
+                    return false;
+
+                // Borrowed pointer from Veldrid: do not Dispose this wrapper.
+                var dxgiAdapter = MarshallingHelpers.FromPointer<IDXGIAdapter>(info.Adapter);
+                if (dxgiAdapter == null)
+                    return false;
+
+                AdapterDescription desc = dxgiAdapter.Description;
+                d3d11Device = info.Device;
+                vendorId = (uint)desc.VendorId;
+                adapterDescription = desc.Description ?? string.Empty;
+                return true;
+            }
+            catch
+            {
+                return false;
+            }
+        }
 
         /// <summary>
         /// Invoked when the rendering thread is active and commands will be enqueued.

@@ -189,6 +189,7 @@ namespace osu.Framework.Audio
                 config.BindWith(FrameworkSetting.AudioDevice, AudioDevice);
                 config.BindWith(FrameworkSetting.AudioUseExperimentalWasapi, UseExperimentalWasapi);
                 config.BindWith(FrameworkSetting.AudioWasapiExclusive, UseExclusiveWasapi);
+                config.BindWith(FrameworkSetting.AudioWasapiPeriodMs, ExclusiveUpdatePeriodMs);
                 config.BindWith(FrameworkSetting.VolumeUniversal, Volume);
                 config.BindWith(FrameworkSetting.VolumeEffect, VolumeSample);
                 config.BindWith(FrameworkSetting.VolumeMusic, VolumeTrack);

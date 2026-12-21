@@ -252,6 +252,7 @@ namespace osu.Framework.Graphics.Rendering
             setFrameBuffer(null, true);
 
             Scissor = RectangleI.Empty;
+            lastEffectiveScissor = null;
             ScissorOffset = Vector2I.Zero;
             Viewport = RectangleI.Empty;
             ProjectionMatrix = Matrix4.Identity;
@@ -288,21 +289,28 @@ namespace osu.Framework.Graphics.Rendering
             int uploads = 0;
             int uploadedPixels = 0;
 
-            // continue attempting to upload textures until enough uploads have been performed.
+            // continue attempting to upload textures until enough uploads or pixels have been performed.
             while (textureUploadQueue.TryDequeue(out INativeTexture? texture))
             {
                 textureUploadSet.TryRemove(texture, out _);
+
+                int texturePixels = texture.Width * texture.Height;
+                if (uploads > 0 && uploadedPixels + texturePixels > MaxPixelsUploadedPerFrame)
+                {
+                    EnqueueTextureUpload(texture);
+                    break;
+                }
+
                 statTextureUploadsDequeued.Value++;
 
                 if (!texture.Upload())
                     continue;
 
                 statTextureUploadsPerformed.Value++;
+                uploads++;
+                uploadedPixels += texturePixels;
 
-                if (++uploads >= targetUploads)
-                    break;
-
-                if ((uploadedPixels += texture.Width * texture.Height) > MaxPixelsUploadedPerFrame)
+                if (uploadedPixels >= MaxPixelsUploadedPerFrame || uploads >= targetUploads)
                     break;
             }
 
@@ -476,6 +484,7 @@ namespace osu.Framework.Graphics.Rendering
 
             SetViewportImplementation(viewport);
             Viewport = viewport;
+            lastEffectiveScissor = null;
         }
 
         /// <summary>
@@ -530,6 +539,8 @@ namespace osu.Framework.Graphics.Rendering
             setScissorOffset(scissorOffsetStack.Peek());
         }
 
+        private RectangleI? lastEffectiveScissor;
+
         private void setScissor(RectangleI scissor)
         {
             if (scissor.Width < 0)
@@ -554,8 +565,15 @@ namespace osu.Framework.Graphics.Rendering
             if (!UsingBackbuffer && !IsUvOriginTopLeft)
                 compensatedScissor.Y = Viewport.Height - scissor.Bottom;
 
-            FlushCurrentBatch(FlushBatchSource.SetScissor);
-            SetScissorImplementation(compensatedScissor.Intersect(Viewport));
+            var effectiveScissor = compensatedScissor.Intersect(Viewport);
+
+            if (lastEffectiveScissor != effectiveScissor)
+            {
+                FlushCurrentBatch(FlushBatchSource.SetScissor);
+                SetScissorImplementation(effectiveScissor);
+                lastEffectiveScissor = effectiveScissor;
+            }
+
             // do not expose the implementation detail of flipping the scissor box to Scissor readers.
             Scissor = scissor;
         }
@@ -963,6 +981,7 @@ namespace osu.Framework.Graphics.Rendering
             FrameBuffer = frameBuffer;
 
             UsingBackbuffer = frameBuffer == null;
+            lastEffectiveScissor = null;
             globalUniformsChanged = true;
         }
 

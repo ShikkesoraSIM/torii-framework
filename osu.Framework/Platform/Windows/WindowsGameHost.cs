@@ -101,11 +101,13 @@ namespace osu.Framework.Platform.Windows
         protected override void Dispose(bool isDisposing)
         {
             timePeriod?.Dispose();
+            timePeriod = null;
             base.Dispose(isDisposing);
         }
 
         protected override void OnActivated()
         {
+            timePeriod ??= new TimePeriod(1);
             Execution.SetThreadExecutionState(Execution.ExecutionState.Continuous | Execution.ExecutionState.SystemRequired | Execution.ExecutionState.DisplayRequired);
             setGamePriority(true);
             base.OnActivated();
@@ -113,6 +115,8 @@ namespace osu.Framework.Platform.Windows
 
         protected override void OnDeactivated()
         {
+            timePeriod?.Dispose();
+            timePeriod = null;
             Execution.SetThreadExecutionState(Execution.ExecutionState.Continuous);
             setGamePriority(false);
             base.OnDeactivated();

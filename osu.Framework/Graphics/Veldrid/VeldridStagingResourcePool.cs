@@ -48,7 +48,7 @@ namespace osu.Framework.Graphics.Veldrid
                 {
                     existing.FrameUsageIndex = currentExecutionIndex;
 
-                    available.Remove(existing);
+                    available.RemoveAt(i);
                     used.Add(existing);
 
                     resource = existing.Resource;
@@ -85,7 +85,7 @@ namespace osu.Framework.Graphics.Veldrid
                 if (framesSinceUsage >= Rendering.Renderer.RESOURCE_FREE_NO_USAGE_LENGTH)
                 {
                     item.Resource.Dispose();
-                    available.Remove(item);
+                    available.RemoveAt(0);
                 }
             }
 
@@ -98,20 +98,26 @@ namespace osu.Framework.Graphics.Veldrid
         /// <param name="executionIndex">The finished execution index.</param>
         private void executionFinished(ulong executionIndex)
         {
+            int writeIndex = 0;
+
             for (int i = 0; i < used.Count; i++)
             {
                 var item = used[i];
 
-                // Usages are sequential so we can stop checking after the usage exceeding the index.
-                if (item.FrameUsageIndex > executionIndex)
-                    break;
-
-                if (item.FrameUsageIndex != executionIndex)
-                    continue;
-
-                available.Add(item);
-                used.RemoveAt(i--);
+                if (item.FrameUsageIndex <= executionIndex)
+                {
+                    available.Add(item);
+                }
+                else
+                {
+                    if (writeIndex != i)
+                        used[writeIndex] = item;
+                    writeIndex++;
+                }
             }
+
+            if (writeIndex < used.Count)
+                used.RemoveRange(writeIndex, used.Count - writeIndex);
 
             updateStats();
         }

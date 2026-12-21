@@ -115,6 +115,7 @@ namespace osu.Framework.Graphics.Veldrid
             };
 
             var size = this.graphicsSurface.GetDrawableSize();
+            currentWindowSize = new Vector2I(size.Width, size.Height);
 
             var swapchain = new SwapchainDescription
             {
@@ -228,6 +229,9 @@ namespace osu.Framework.Graphics.Veldrid
         /// <param name="windowSize">The window size.</param>
         public void Resize(Vector2I windowSize)
         {
+            if (windowSize.X <= 0 || windowSize.Y <= 0)
+                return;
+
             if (windowSize != currentWindowSize)
             {
                 Device.ResizeMainWindow((uint)windowSize.X, (uint)windowSize.Y);

@@ -91,19 +91,28 @@ namespace osu.Framework.Graphics.Veldrid.Pipelines
 
         private void updatePendingExecutions()
         {
+            int writeIndex = 0;
+
             for (int i = 0; i < pendingExecutions.Count; i++)
             {
                 var fence = pendingExecutions[i];
 
                 if (!fence.Fence.Signaled)
+                {
+                    if (writeIndex != i)
+                        pendingExecutions[writeIndex] = fence;
+                    writeIndex++;
                     continue;
+                }
 
                 ExecutionFinished?.Invoke(fence.Index);
 
                 Device.ResetFence(fence.Fence);
                 fencePool.Enqueue(fence.Fence);
-                pendingExecutions.RemoveAt(i--);
             }
+
+            if (writeIndex < pendingExecutions.Count)
+                pendingExecutions.RemoveRange(writeIndex, pendingExecutions.Count - writeIndex);
         }
 
         /// <summary>

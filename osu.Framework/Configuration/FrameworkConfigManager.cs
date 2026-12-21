@@ -34,6 +34,7 @@ namespace osu.Framework.Configuration
             SetDefault(FrameworkSetting.AudioDevice, string.Empty);
             SetDefault(FrameworkSetting.AudioUseExperimentalWasapi, true);
             SetDefault(FrameworkSetting.AudioWasapiExclusive, false);
+            SetDefault(FrameworkSetting.AudioWasapiPeriodMs, 0.0, 0.0, 100.0);
             SetDefault(FrameworkSetting.VolumeUniversal, 1.0, 0.0, 1.0, 0.01);
             SetDefault(FrameworkSetting.VolumeMusic, 1.0, 0.0, 1.0, 0.01);
             SetDefault(FrameworkSetting.VolumeEffect, 1.0, 0.0, 1.0, 0.01);
@@ -87,6 +88,7 @@ namespace osu.Framework.Configuration
         AudioDevice,
         AudioUseExperimentalWasapi,
         AudioWasapiExclusive,
+        AudioWasapiPeriodMs,
         VolumeUniversal,
         VolumeEffect,
         VolumeMusic,

@@ -528,7 +528,10 @@ namespace osu.Framework.Platform
                 return;
 
             if (ExecutionState != ExecutionState.Running)
+            {
+                activeSingleThreadPacedFrameId = 0;
                 return;
+            }
 
             bool isVrr = frameSyncMode.Value == FrameSync.VSyncVRR;
             bool isSingleThread = effectiveExecutionMode == ExecutionMode.SingleThread;
@@ -541,6 +544,7 @@ namespace osu.Framework.Platform
 
             if (Window.WindowState == WindowState.Minimised)
             {
+                activeSingleThreadPacedFrameId = 0;
                 pacer?.SyncFrameState(false, false, isSingleThread);
                 return;
             }
@@ -550,7 +554,9 @@ namespace osu.Framework.Platform
             // Do *not* allow tearing when VRR enabled, not even in fullscreen via mechanisms like FifoRelaxed, to ensure we can pace
             // the monitor's refresh cycle correctly.
             // Torii: configurable via FrameworkSetting.AllowTearing (works in Fullscreen, Borderless, and Win11 flip-model Windowed).
-            Renderer.AllowTearing = (allowTearing?.Value ?? true) && !isVrr;
+            bool desiredTearing = (allowTearing?.Value ?? true) && !isVrr;
+            if (Renderer.AllowTearing != desiredTearing)
+                Renderer.AllowTearing = desiredTearing;
 
             TripleBuffer<DrawNode>.Buffer buffer;
 
@@ -558,9 +564,10 @@ namespace osu.Framework.Platform
             {
                 // Importantly, only wait on renderer frame availability if we actually rendered a frame since the last `WaitUntilNextFrameReady()`.
                 // Without this, the wait handle, internally used in the Veldrid-side implementation of `WaitUntilNextFrameReady()`,
-                // will potentially be in a bad state and take the timeout value (1 second) to recover.
-                // Furthermore, don't wait when in VRR mode as we want to be the ones in control of pacing the monitor's refresh cycle.
-                if (didRenderFrame && !isVrr)
+                // will potentially be in a bad state and take the timeout value to recover.
+                // Furthermore, don't wait when in VRR mode or when an active low-latency pacer (e.g. NVIDIA Reflex Sleep) owns pacing,
+                // as double-waiting on both DXGI waitable object and NvAPI_D3D_Sleep adds wake jitter.
+                if (didRenderFrame && !isVrr && !pacerActive)
                     Renderer.WaitUntilNextFrameReady();
 
                 if (didRenderFrame && pacerActive)

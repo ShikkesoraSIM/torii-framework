@@ -33,10 +33,14 @@ namespace osu.Framework.Graphics.Veldrid.Pipelines
         };
 
         private IVeldridFrameBuffer? currentFrameBuffer;
+        private Framebuffer? boundFramebuffer;
         private VeldridShader? currentShader;
+        private VeldridShader? lastLayoutShader;
         private VeldridIndexBuffer? currentIndexBuffer;
         private DeviceBuffer? currentVertexBuffer;
         private VertexLayoutDescription currentVertexLayout;
+        private RectangleI? currentViewport;
+        private RectangleI? currentScissor;
 
         private bool pipelineDirty = true;
         private Pipeline? currentPipeline;
@@ -61,9 +65,13 @@ namespace osu.Framework.Graphics.Veldrid.Pipelines
             attachedUniformBuffers.Clear();
             uniformBufferOffsets.Clear();
             currentFrameBuffer = null;
+            boundFramebuffer = null;
             currentShader = null;
+            lastLayoutShader = null;
             currentIndexBuffer = null;
             currentVertexBuffer = null;
+            currentViewport = null;
+            currentScissor = null;
             currentPipeline = null;
             pipelineDirty = true;
             Array.Clear(boundResourceSets);
@@ -101,10 +109,10 @@ namespace osu.Framework.Graphics.Veldrid.Pipelines
         /// <param name="shader">The shader.</param>
         public void SetShader(VeldridShader shader)
         {
-            shader.EnsureShaderInitialised();
-
             if (currentShader == shader)
                 return;
+
+            shader.EnsureShaderInitialised();
 
             currentShader = shader;
             pipelineDesc.ShaderSet.Shaders = shader.Shaders;
@@ -117,13 +125,33 @@ namespace osu.Framework.Graphics.Veldrid.Pipelines
         /// <param name="blendingParameters">The blending parameters.</param>
         public void SetBlend(BlendingParameters blendingParameters)
         {
-            pipelineDesc.BlendState.AttachmentStates[0].BlendEnabled = !blendingParameters.IsDisabled;
-            pipelineDesc.BlendState.AttachmentStates[0].SourceColorFactor = blendingParameters.Source.ToBlendFactor();
-            pipelineDesc.BlendState.AttachmentStates[0].SourceAlphaFactor = blendingParameters.SourceAlpha.ToBlendFactor();
-            pipelineDesc.BlendState.AttachmentStates[0].DestinationColorFactor = blendingParameters.Destination.ToBlendFactor();
-            pipelineDesc.BlendState.AttachmentStates[0].DestinationAlphaFactor = blendingParameters.DestinationAlpha.ToBlendFactor();
-            pipelineDesc.BlendState.AttachmentStates[0].ColorFunction = blendingParameters.RGBEquation.ToBlendFunction();
-            pipelineDesc.BlendState.AttachmentStates[0].AlphaFunction = blendingParameters.AlphaEquation.ToBlendFunction();
+            bool blendEnabled = !blendingParameters.IsDisabled;
+            var srcColor = blendingParameters.Source.ToBlendFactor();
+            var srcAlpha = blendingParameters.SourceAlpha.ToBlendFactor();
+            var dstColor = blendingParameters.Destination.ToBlendFactor();
+            var dstAlpha = blendingParameters.DestinationAlpha.ToBlendFactor();
+            var colorFunc = blendingParameters.RGBEquation.ToBlendFunction();
+            var alphaFunc = blendingParameters.AlphaEquation.ToBlendFunction();
+
+            ref var attachment = ref pipelineDesc.BlendState.AttachmentStates[0];
+            if (attachment.BlendEnabled == blendEnabled
+                && attachment.SourceColorFactor == srcColor
+                && attachment.SourceAlphaFactor == srcAlpha
+                && attachment.DestinationColorFactor == dstColor
+                && attachment.DestinationAlphaFactor == dstAlpha
+                && attachment.ColorFunction == colorFunc
+                && attachment.AlphaFunction == alphaFunc)
+            {
+                return;
+            }
+
+            attachment.BlendEnabled = blendEnabled;
+            attachment.SourceColorFactor = srcColor;
+            attachment.SourceAlphaFactor = srcAlpha;
+            attachment.DestinationColorFactor = dstColor;
+            attachment.DestinationAlphaFactor = dstAlpha;
+            attachment.ColorFunction = colorFunc;
+            attachment.AlphaFunction = alphaFunc;
             pipelineDirty = true;
         }
 
@@ -146,14 +174,26 @@ namespace osu.Framework.Graphics.Veldrid.Pipelines
         /// </summary>
         /// <param name="viewport">The viewport rectangle.</param>
         public void SetViewport(RectangleI viewport)
-            => Commands.SetViewport(0, new Viewport(viewport.Left, viewport.Top, viewport.Width, viewport.Height, 0, 1));
+        {
+            if (currentViewport == viewport)
+                return;
+
+            currentViewport = viewport;
+            Commands.SetViewport(0, new Viewport(viewport.Left, viewport.Top, viewport.Width, viewport.Height, 0, 1));
+        }
 
         /// <summary>
         /// Sets the active scissor rectangle.
         /// </summary>
         /// <param name="scissor">The scissor rectangle.</param>
         public void SetScissor(RectangleI scissor)
-            => Commands.SetScissorRect(0, (uint)scissor.X, (uint)scissor.Y, (uint)scissor.Width, (uint)scissor.Height);
+        {
+            if (currentScissor == scissor)
+                return;
+
+            currentScissor = scissor;
+            Commands.SetScissorRect(0, (uint)scissor.X, (uint)scissor.Y, (uint)scissor.Width, (uint)scissor.Height);
+        }
 
         /// <summary>
         /// Sets the active depth parameters.
@@ -161,9 +201,18 @@ namespace osu.Framework.Graphics.Veldrid.Pipelines
         /// <param name="depthInfo">The depth parameters.</param>
         public void SetDepthInfo(DepthInfo depthInfo)
         {
+            var depthComparison = depthInfo.Function.ToComparisonKind();
+
+            if (pipelineDesc.DepthStencilState.DepthTestEnabled == depthInfo.DepthTest
+                && pipelineDesc.DepthStencilState.DepthWriteEnabled == depthInfo.WriteDepth
+                && pipelineDesc.DepthStencilState.DepthComparison == depthComparison)
+            {
+                return;
+            }
+
             pipelineDesc.DepthStencilState.DepthTestEnabled = depthInfo.DepthTest;
             pipelineDesc.DepthStencilState.DepthWriteEnabled = depthInfo.WriteDepth;
-            pipelineDesc.DepthStencilState.DepthComparison = depthInfo.Function.ToComparisonKind();
+            pipelineDesc.DepthStencilState.DepthComparison = depthComparison;
             pipelineDirty = true;
         }
 
@@ -173,13 +222,37 @@ namespace osu.Framework.Graphics.Veldrid.Pipelines
         /// <param name="stencilInfo">The stencil parameters.</param>
         public void SetStencilInfo(StencilInfo stencilInfo)
         {
-            pipelineDesc.DepthStencilState.StencilTestEnabled = stencilInfo.StencilTest;
-            pipelineDesc.DepthStencilState.StencilReference = (uint)stencilInfo.TestValue;
-            pipelineDesc.DepthStencilState.StencilReadMask = pipelineDesc.DepthStencilState.StencilWriteMask = (byte)stencilInfo.Mask;
-            pipelineDesc.DepthStencilState.StencilBack.Pass = pipelineDesc.DepthStencilState.StencilFront.Pass = stencilInfo.TestPassedOperation.ToStencilOperation();
-            pipelineDesc.DepthStencilState.StencilBack.Fail = pipelineDesc.DepthStencilState.StencilFront.Fail = stencilInfo.StencilTestFailOperation.ToStencilOperation();
-            pipelineDesc.DepthStencilState.StencilBack.DepthFail = pipelineDesc.DepthStencilState.StencilFront.DepthFail = stencilInfo.DepthTestFailOperation.ToStencilOperation();
-            pipelineDesc.DepthStencilState.StencilBack.Comparison = pipelineDesc.DepthStencilState.StencilFront.Comparison = stencilInfo.TestFunction.ToComparisonKind();
+            uint stencilRef = (uint)stencilInfo.TestValue;
+            byte stencilMask = (byte)stencilInfo.Mask;
+            var passOp = stencilInfo.TestPassedOperation.ToStencilOperation();
+            var failOp = stencilInfo.StencilTestFailOperation.ToStencilOperation();
+            var depthFailOp = stencilInfo.DepthTestFailOperation.ToStencilOperation();
+            var comp = stencilInfo.TestFunction.ToComparisonKind();
+
+            ref var dss = ref pipelineDesc.DepthStencilState;
+            if (dss.StencilTestEnabled == stencilInfo.StencilTest
+                && dss.StencilReference == stencilRef
+                && dss.StencilReadMask == stencilMask
+                && dss.StencilWriteMask == stencilMask
+                && dss.StencilFront.Pass == passOp
+                && dss.StencilFront.Fail == failOp
+                && dss.StencilFront.DepthFail == depthFailOp
+                && dss.StencilFront.Comparison == comp
+                && dss.StencilBack.Pass == passOp
+                && dss.StencilBack.Fail == failOp
+                && dss.StencilBack.DepthFail == depthFailOp
+                && dss.StencilBack.Comparison == comp)
+            {
+                return;
+            }
+
+            dss.StencilTestEnabled = stencilInfo.StencilTest;
+            dss.StencilReference = stencilRef;
+            dss.StencilReadMask = dss.StencilWriteMask = stencilMask;
+            dss.StencilBack.Pass = dss.StencilFront.Pass = passOp;
+            dss.StencilBack.Fail = dss.StencilFront.Fail = failOp;
+            dss.StencilBack.DepthFail = dss.StencilFront.DepthFail = depthFailOp;
+            dss.StencilBack.Comparison = dss.StencilFront.Comparison = comp;
             pipelineDirty = true;
         }
 
@@ -189,15 +262,24 @@ namespace osu.Framework.Graphics.Veldrid.Pipelines
         /// <param name="frameBuffer">The framebuffer, or <c>null</c> to activate the back-buffer.</param>
         public void SetFrameBuffer(IVeldridFrameBuffer? frameBuffer)
         {
-            currentFrameBuffer = frameBuffer;
-
             Framebuffer fb = frameBuffer?.Framebuffer ?? Device.SwapchainFramebuffer;
+
+            if (ReferenceEquals(boundFramebuffer, fb))
+            {
+                currentFrameBuffer = frameBuffer;
+                return;
+            }
+
+            currentFrameBuffer = frameBuffer;
+            boundFramebuffer = fb;
 
             Commands.SetFramebuffer(fb);
             pipelineDesc.Outputs = fb.OutputDescription;
 
-            // Changing framebuffer starts a new render pass on Vulkan, invalidating bound pipeline & resource sets.
+            // Changing framebuffer starts a new render pass on Vulkan, invalidating bound pipeline, viewport, scissor & resource sets.
             currentPipeline = null;
+            currentViewport = null;
+            currentScissor = null;
             pipelineDirty = true;
             Array.Clear(boundResourceSets);
         }
@@ -302,6 +384,13 @@ namespace osu.Framework.Graphics.Veldrid.Pipelines
                 Array.Resize(ref layoutArrayPool, layoutCount + 8);
 
             var resourceLayouts = layoutArrayPool[layoutCount] ??= new ResourceLayout[layoutCount];
+            if (!ReferenceEquals(lastLayoutShader, currentShader))
+            {
+                Array.Clear(resourceLayouts);
+                lastLayoutShader = currentShader;
+                pipelineDirty = true;
+            }
+
             if (!ReferenceEquals(pipelineDesc.ResourceLayouts, resourceLayouts))
             {
                 pipelineDesc.ResourceLayouts = resourceLayouts;

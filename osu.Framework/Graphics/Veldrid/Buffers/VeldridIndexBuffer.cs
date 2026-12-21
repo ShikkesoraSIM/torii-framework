@@ -31,20 +31,24 @@ namespace osu.Framework.Graphics.Veldrid.Buffers
 
             Layout = layout;
 
-            ushort[] indices = new ushort[TranslateToIndex(verticesCount)];
+            int indexCount = TranslateToIndex(verticesCount);
+            if (verticesCount < 0 || verticesCount > ushort.MaxValue + 1)
+                throw new ArgumentOutOfRangeException(nameof(verticesCount), verticesCount, $"Vertex count exceeds {nameof(IndexFormat.UInt16)} addressable capacity.");
+
+            ushort[] indices = new ushort[indexCount];
 
             switch (layout)
             {
                 case VeldridIndexLayout.Linear:
-                    for (ushort i = 0; i < indices.Length; i++)
-                        indices[i] = i;
+                    for (int i = 0; i < indices.Length; i++)
+                        indices[i] = (ushort)i;
 
                     break;
 
                 case VeldridIndexLayout.Quad:
-                    for (ushort i = 0, j = 0; j < indices.Length; i += IRenderer.VERTICES_PER_QUAD, j += IRenderer.INDICES_PER_QUAD)
+                    for (int i = 0, j = 0; j < indices.Length; i += IRenderer.VERTICES_PER_QUAD, j += IRenderer.INDICES_PER_QUAD)
                     {
-                        indices[j] = i;
+                        indices[j] = (ushort)i;
                         indices[j + 1] = (ushort)(i + 1);
                         indices[j + 2] = (ushort)(i + 3);
                         indices[j + 3] = (ushort)(i + 2);

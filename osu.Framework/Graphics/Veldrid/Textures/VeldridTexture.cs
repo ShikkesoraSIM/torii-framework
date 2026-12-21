@@ -114,7 +114,7 @@ namespace osu.Framework.Graphics.Veldrid.Textures
             Dispose(false);
         }
 
-        private bool isDisposed;
+        private volatile bool isDisposed;
 
         public void Dispose()
         {
@@ -197,10 +197,15 @@ namespace osu.Framework.Graphics.Veldrid.Textures
 
         public void SetData(ITextureUpload upload)
         {
-            bool requireUpload = uploadQueue.IsEmpty;
+            if (isDisposed || !Available)
+            {
+                upload.Dispose();
+                return;
+            }
+
             uploadQueue.Enqueue(upload);
 
-            if (requireUpload && !BypassTextureUploadQueueing)
+            if (!BypassTextureUploadQueueing)
                 Renderer.EnqueueTextureUpload(this);
         }
 
@@ -438,6 +443,8 @@ namespace osu.Framework.Graphics.Veldrid.Textures
             Texture? texture = resources?.Texture;
             Sampler? sampler = resources?.Sampler;
 
+            bool textureRecreated = false;
+
             if (texture == null || texture.Width != Width || texture.Height != Height)
             {
                 if (texture != null)
@@ -445,6 +452,7 @@ namespace osu.Framework.Graphics.Veldrid.Textures
 
                 var textureDescription = TextureDescription.Texture2D((uint)Width, (uint)Height, (uint)CalculateMipmapLevels(Width, Height), 1, nativePixelFormat, Usages);
                 texture = Renderer.Factory.CreateTexture(ref textureDescription);
+                textureRecreated = true;
 
                 // todo: we may want to look into not having to allocate chunks of zero byte region for initialising textures
                 // similar to how OpenGL allows calling glTexImage2D with null data pointer.
@@ -471,15 +479,28 @@ namespace osu.Framework.Graphics.Veldrid.Textures
                     upload.Level, upload.Data);
             }
 
-            if (sampler == null || maximumUploadedLod > lastMaximumUploadedLod)
+            bool samplerRecreated = sampler == null || maximumUploadedLod > lastMaximumUploadedLod;
+
+            if (resources != null && !textureRecreated)
             {
-                if (sampler != null)
-                    Renderer.ScheduleDisposal(static s => s.Dispose(), sampler);
-
-                sampler = createSampler();
+                if (samplerRecreated)
+                    resources.Sampler = createSampler();
             }
+            else
+            {
+                if (samplerRecreated)
+                {
+                    if (sampler != null)
+                        Renderer.ScheduleDisposal(static s => s.Dispose(), sampler);
 
-            resources = new VeldridTextureResources(Renderer, texture, sampler);
+                    sampler = createSampler();
+                }
+
+                if (resources?.Set != null)
+                    Renderer.ScheduleDisposal(static set => set.Dispose(), resources.Set);
+
+                resources = new VeldridTextureResources(Renderer, texture, sampler);
+            }
         }
 
         private unsafe void initialiseLevel(Texture texture, int level, int width, int height)

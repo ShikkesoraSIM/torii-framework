@@ -2,6 +2,7 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using osu.Framework.Development;
@@ -19,6 +20,11 @@ namespace osu.Framework.Graphics.Veldrid.Buffers
         private readonly DeviceBuffer buffer;
         private readonly VeldridRenderer renderer;
         private readonly uint elementSize;
+
+        private ResourceLayout? lastLayout;
+        private ResourceSet? lastResourceSet;
+        private Dictionary<ResourceLayout, ResourceSet>? resourceSetCache;
+        private bool isDisposed;
 
         public VeldridShaderStorageBufferObject(VeldridRenderer renderer, int uboSize, int ssboSize)
         {
@@ -89,16 +95,76 @@ namespace osu.Framework.Graphics.Veldrid.Buffers
         public ResourceSet GetResourceSet(ResourceLayout layout)
         {
             flushChanges();
-            return renderer.Factory.CreateResourceSet(new ResourceSetDescription(layout, buffer));
+
+            if (ReferenceEquals(lastLayout, layout) && lastResourceSet != null)
+                return lastResourceSet;
+
+            if (resourceSetCache != null && resourceSetCache.TryGetValue(layout, out ResourceSet? cached))
+            {
+                lastLayout = layout;
+                lastResourceSet = cached;
+                return cached;
+            }
+
+            ResourceSet created = renderer.Factory.CreateResourceSet(new ResourceSetDescription(layout, buffer));
+
+            if (lastLayout == null)
+            {
+                lastLayout = layout;
+                lastResourceSet = created;
+            }
+            else
+            {
+                resourceSetCache ??= new Dictionary<ResourceLayout, ResourceSet>
+                {
+                    [lastLayout] = lastResourceSet!
+                };
+                resourceSetCache[layout] = created;
+                lastLayout = layout;
+                lastResourceSet = created;
+            }
+
+            return created;
         }
 
         public void ResetCounters()
         {
         }
 
+        ~VeldridShaderStorageBufferObject()
+        {
+            Dispose(false);
+        }
+
         public void Dispose()
         {
-            buffer.Dispose();
+            Dispose(true);
+            GC.SuppressFinalize(this);
+        }
+
+        protected virtual void Dispose(bool isDisposing)
+        {
+            if (isDisposed)
+                return;
+
+            isDisposed = true;
+
+            if (resourceSetCache != null)
+            {
+                foreach (var set in resourceSetCache.Values)
+                    renderer.ScheduleDisposal(static s => s.Dispose(), set);
+
+                resourceSetCache.Clear();
+            }
+            else if (lastResourceSet != null)
+            {
+                renderer.ScheduleDisposal(static s => s.Dispose(), lastResourceSet);
+            }
+
+            lastLayout = null;
+            lastResourceSet = null;
+
+            renderer.ScheduleDisposal(static b => b.Dispose(), buffer);
         }
     }
 }

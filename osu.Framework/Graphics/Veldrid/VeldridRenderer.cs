@@ -172,12 +172,10 @@ namespace osu.Framework.Graphics.Veldrid
 
         public override void DrawVerticesImplementation(PrimitiveTopology topology, int vertexStart, int verticesCount)
         {
-            // normally we would flush/submit all texture upload commands at the end of the frame, since no actual rendering by the GPU will happen until then,
-            // but turns out on macOS with non-apple GPU, this results in rendering corruption.
-            // flushing the texture upload commands here before a draw call fixes the corruption, and there's no explanation as to why that's the case,
-            // but there is nothing to be lost in flushing here except for a frame that contains many sprites with Texture.BypassTextureUploadQueue = true.
-            // until that appears to be problem, let's just flush here.
-            flushTextureUploadPipeline();
+            // Normally we flush/submit all texture upload commands at the end of the frame, since no actual rendering by the GPU will happen until then.
+            // On macOS with non-Apple GPUs, deferring upload submission causes rendering corruption, so keep the per-draw flush strictly on macOS.
+            if (RuntimeInfo.OS == RuntimeInfo.Platform.macOS)
+                flushTextureUploadPipeline();
 
             graphicsPipeline.DrawVertices(topology.ToPrimitiveTopology(), vertexStart, verticesCount);
         }

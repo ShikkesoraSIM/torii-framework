@@ -23,7 +23,9 @@
     <PackageReference Include="FFmpeg.AutoGen" Version="4.3.0.1" />
     <PackageReference Include="Microsoft.Extensions.ObjectPool" Version="10.0.11" />
     <PackageReference Include="ppy.managed-midi" Version="1.10.2" />
-    <PackageReference Include="ppy.Veldrid" Version="4.9.69-ga405fe8484" />
+    <ProjectReference Include="..\..\torii-veldrid\src\Veldrid\Veldrid.csproj" Condition="Exists('..\..\torii-veldrid\src\Veldrid\Veldrid.csproj')" />
+    <PackageReference Include="ppy.Veldrid" Version="4.9.69-ga405fe8484" ExcludeAssets="all" Condition="Exists('..\..\torii-veldrid\src\Veldrid\Veldrid.csproj')" />
+    <PackageReference Include="ppy.Veldrid" Version="4.9.69-ga405fe8484" Condition="!Exists('..\..\torii-veldrid\src\Veldrid\Veldrid.csproj')" />
     <PackageReference Include="ppy.Veldrid.SPIRV" Version="1.0.15-g5911265ec3" />
     <PackageReference Include="SharpFNT" Version="2.0.0" />
     <!-- Held back due to licencing concerns. Silenced vulnerabilities have been mitigated. -->

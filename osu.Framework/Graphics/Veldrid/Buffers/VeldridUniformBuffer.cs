@@ -33,6 +33,7 @@ namespace osu.Framework.Graphics.Veldrid.Buffers
         private readonly List<VeldridUniformBufferStorage<TData>> storages = new List<VeldridUniformBufferStorage<TData>>();
         private int currentStorageIndex;
         private bool hasPendingData;
+        private bool hasWrittenThisFrame;
         private TData data;
         private int lastRegisteredGeneration = -1;
 
@@ -51,8 +52,12 @@ namespace osu.Framework.Graphics.Veldrid.Buffers
             get => data;
             set
             {
+                if (hasWrittenThisFrame && data.Equals(value))
+                    return;
+
                 data = value;
                 hasPendingData = true;
+                hasWrittenThisFrame = true;
 
                 int generation = renderer.ResetGeneration;
                 if (lastRegisteredGeneration != generation)
@@ -106,6 +111,7 @@ namespace osu.Framework.Graphics.Veldrid.Buffers
             currentStorageIndex = 0;
             data = default;
             hasPendingData = false;
+            hasWrittenThisFrame = false;
             lastRegisteredGeneration = -1;
         }
 

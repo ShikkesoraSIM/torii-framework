@@ -36,14 +36,17 @@ namespace osu.Framework.Platform.Windows
 
         internal TimePeriod(int period)
         {
-            this.period = period;
-
             if (MaximumPeriod <= 0)
+            {
+                this.period = period;
                 return;
+            }
+
+            this.period = Math.Clamp(period, MinimumPeriod, MaximumPeriod);
 
             try
             {
-                didAdjust = timeBeginPeriod(Math.Clamp(period, MinimumPeriod, MaximumPeriod)) == 0;
+                didAdjust = timeBeginPeriod(this.period) == 0;
             }
             catch { }
         }

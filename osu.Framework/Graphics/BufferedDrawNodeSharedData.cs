@@ -139,6 +139,8 @@ namespace osu.Framework.Graphics
 
         private bool isDisposed;
 
+        internal bool IsDisposed => isDisposed;
+
         /// <summary>
         /// Torii: frees the frame buffers, which are created again (and redrawn) the next time they're drawn.
         /// Must be called on the draw thread, once no queued GPU frame can still use them.

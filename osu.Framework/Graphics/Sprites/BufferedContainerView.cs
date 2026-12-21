@@ -196,7 +196,11 @@ namespace osu.Framework.Graphics.Sprites
             {
                 base.Draw(renderer);
 
-                if (isEmpty || shared?.MainBuffer?.Texture.Available != true || shared.DrawVersion == -1)
+                // Check IsInitialised / IsDisposed / DrawVersion BEFORE touching shared.MainBuffer,
+                // because MainBuffer lazily calls renderer.CreateFrameBuffer(...) and throws NRE if
+                // the source BufferedContainer has not been initialised yet (e.g. bypassed or mounted
+                // on the same frame as a view) or would re-allocate a released buffer.
+                if (isEmpty || shared == null || !shared.IsInitialised || shared.IsDisposed || shared.DrawVersion == -1 || shared.MainBuffer?.Texture?.Available != true)
                     return;
 
                 if (DrawColourInfo.Colour.MaxAlpha <= 0 && DrawColourInfo.Blending.Source == BlendingType.SrcAlpha)
@@ -217,9 +221,12 @@ namespace osu.Framework.Graphics.Sprites
 
             private void drawBuffer(IRenderer renderer, IFrameBuffer buffer, ColourInfo colour)
             {
+                var tex = buffer?.Texture;
+                if (tex == null || !tex.Available)
+                    return;
+
                 if (useSubRect)
                 {
-                    var tex = buffer.Texture;
                     var texCoords = new RectangleF(
                         normalizedTextureRect.X * tex.DisplayWidth,
                         normalizedTextureRect.Y * tex.DisplayHeight,

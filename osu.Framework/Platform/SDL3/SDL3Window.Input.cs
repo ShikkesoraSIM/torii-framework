@@ -552,12 +552,16 @@ namespace osu.Framework.Platform.SDL3
 
         private void handleKeymapChangedEvent() => KeymapChanged?.Invoke();
 
+        private readonly object penEventLock = new object();
+
         private void handlePenMotionEvent(SDL_PenMotionEvent evtPenMotion)
         {
             var deviceType = evtPenMotion.device_type.ToTabletPenDeviceType();
             var penPosition = TransformPointerPosition(new Vector2(evtPenMotion.x, evtPenMotion.y) * Scale);
             bool pressed = evtPenMotion.pen_state.HasFlagFast(SDL_PenInputFlags.SDL_PEN_INPUT_DOWN);
-            PenMove?.Invoke(deviceType, penPosition, pressed);
+
+            lock (penEventLock)
+                PenMove?.Invoke(deviceType, penPosition, pressed);
         }
 
         private void handlePenTouchEvent(SDL_PenTouchEvent evtPenTouch)
@@ -565,7 +569,9 @@ namespace osu.Framework.Platform.SDL3
             var deviceType = evtPenTouch.device_type.ToTabletPenDeviceType();
             var penPosition = TransformPointerPosition(new Vector2(evtPenTouch.x, evtPenTouch.y) * Scale);
             bool down = evtPenTouch.down;
-            PenTouch?.Invoke(deviceType, down, penPosition);
+
+            lock (penEventLock)
+                PenTouch?.Invoke(deviceType, down, penPosition);
         }
 
         /// <summary>
@@ -578,7 +584,10 @@ namespace osu.Framework.Platform.SDL3
             var button = (TabletPenButton)(evtPenButton.button - first_pen_button);
 
             if (button >= TabletPenButton.Primary && button <= TabletPenButton.Button8)
-                PenButton?.Invoke(button, evtPenButton.down);
+            {
+                lock (penEventLock)
+                    PenButton?.Invoke(button, evtPenButton.down);
+            }
             else
                 Logger.Log($"Dropping SDL_PenButtonEvent with button index={evtPenButton.button} (out of range).");
         }

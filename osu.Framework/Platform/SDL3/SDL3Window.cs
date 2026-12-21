@@ -370,6 +370,23 @@ namespace osu.Framework.Platform.SDL3
                     handleMouseWheelEvent(e.wheel);
                     logFilteredEvent(e);
                     return false;
+
+                case SDL_EventType.SDL_EVENT_PEN_DOWN:
+                case SDL_EventType.SDL_EVENT_PEN_UP:
+                    handlePenTouchEvent(e.ptouch);
+                    logFilteredEvent(e);
+                    return false;
+
+                case SDL_EventType.SDL_EVENT_PEN_BUTTON_DOWN:
+                case SDL_EventType.SDL_EVENT_PEN_BUTTON_UP:
+                    handlePenButtonEvent(e.pbutton);
+                    logFilteredEvent(e);
+                    return false;
+
+                case SDL_EventType.SDL_EVENT_PEN_MOTION:
+                    handlePenMotionEvent(e.pmotion);
+                    logFilteredEvent(e);
+                    return false;
             }
 
             return true;
@@ -634,20 +651,6 @@ namespace osu.Framework.Platform.SDL3
                 case SDL_EventType.SDL_EVENT_DROP_BEGIN:
                 case SDL_EventType.SDL_EVENT_DROP_COMPLETE:
                     handleDropEvent(e.drop);
-                    break;
-
-                case SDL_EventType.SDL_EVENT_PEN_DOWN:
-                case SDL_EventType.SDL_EVENT_PEN_UP:
-                    handlePenTouchEvent(e.ptouch);
-                    break;
-
-                case SDL_EventType.SDL_EVENT_PEN_BUTTON_DOWN:
-                case SDL_EventType.SDL_EVENT_PEN_BUTTON_UP:
-                    handlePenButtonEvent(e.pbutton);
-                    break;
-
-                case SDL_EventType.SDL_EVENT_PEN_MOTION:
-                    handlePenMotionEvent(e.pmotion);
                     break;
             }
         }
